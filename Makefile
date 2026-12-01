@@ -2,7 +2,7 @@ CC=clang
 
 APP_NAME=minesweeper
 
-CC_FLAGS=-fshort-enums -o3
+CC_FLAGS=-fshort-enums -o3 -g
 
 INC_DIR=./inc/
 SRC_DIR=./src/
