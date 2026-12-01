@@ -17,9 +17,9 @@ void _clearFormatting(void);
 void _resetCursorPosition(void);
 
 void _renderRow(const MineField*, const int);
-void _renderCell(const MineField*, const int, const int);
+void _renderCell(const MineField*, const Coordinate);
 
-void __printCell(const MineSquare);
+void __printCell(const MineField*, const Coordinate);
 
 
 // Terminal State Object
@@ -109,8 +109,15 @@ void _disableRawInput(void) {
 
 
 void _renderRow(const MineField* minefield, const int row) {
+    Coordinate newCoordinate = (Coordinate) {
+        .row=row,
+        .col=0,
+    };
+
     for (int col = 0; col < minefield->width; ++col) {
-        _renderCell(minefield, row, col);
+        newCoordinate.col = col;
+
+        _renderCell(minefield, newCoordinate);
     }
 
     _clearFormatting();
@@ -118,11 +125,11 @@ void _renderRow(const MineField* minefield, const int row) {
 }
 
 
-void _renderCell(const MineField* minefield, const int row, const int col) {
-    MineSquare currentSquare = minefield->fieldData[coordinateToIndex(minefield, (Coordinate) {.row=row, .col=col})];
+void _renderCell(const MineField* minefield, const Coordinate coordinate) {
+    const MineSquareState squareState = minefield->fieldStates[coordinateToIndex(minefield, coordinate)];
 
-    if (!currentSquare.hasBeenExplored) {
-        const int colorIndex = (row + col) % 2;
+    if (squareState != EXPLORED) {
+        const int colorIndex = (coordinate.row + coordinate.col) % 2;
         
         if (colorIndex == 0) {
             _setBackgroundColor(140, 140, 140);
@@ -137,11 +144,11 @@ void _renderCell(const MineField* minefield, const int row, const int col) {
 
     Coordinate highlightedSquare = minefield->selectedSquare;
 
-    if (highlightedSquare.row == row && highlightedSquare.col == col) {
+    if (highlightedSquare.row == coordinate.row && highlightedSquare.col == coordinate.col) {
         _setBackgroundColor(40, 70, 120);
     }
 
-    __printCell(currentSquare);
+    __printCell(minefield, coordinate);
 }
 
 
@@ -165,28 +172,23 @@ void _resetCursorPosition(void) {
 }
 
 
-void __printCell(const MineSquare square) {
-    if (square.markedWithFlag) {
+void __printCell(const MineField* minefield, const Coordinate coordinate) {
+    const MineSquareState squareState = minefield->fieldStates[coordinateToIndex(minefield, coordinate)];
+
+    if (squareState == NO_MINE_MARKED || squareState == HAS_MINE_MARKED) {
         _setForegroundColor(0, 255, 0);
         printf(" F ");
 
         return;
     }
 
-    if (!square.hasBeenExplored) {
+    if (squareState == UNEXPLORED || squareState == HAS_MINE) {
         _setForegroundColor(0, 0, 0);
         printf("   ");
 
         return;
     }
-    
-    if (square.hasMine) {
-        _setForegroundColor(255, 0, 0);
-        printf(" X ");
-
-        return;
-    }
 
     _setForegroundColor(10, 10, 10);
-    printf(" %hhu ", square.minesSurroundingCount);
+    printf(" %hhu ", countSurroundingMines(minefield, coordinate));
 }

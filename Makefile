@@ -2,6 +2,8 @@ CC=clang
 
 APP_NAME=minesweeper
 
+CC_FLAGS=-fshort-enums -o3
+
 INC_DIR=./inc/
 SRC_DIR=./src/
 OBJ_DIR=./obj/
@@ -14,10 +16,10 @@ OBJS=$(SRC_NAMES:%=$(OBJ_DIR)%.o)
 
 
 $(APP_NAME): $(OBJ_DIR) $(BIN_DIR) $(OBJS)
-	$(CC) -g $(OBJ_DIR)* -o $(BIN_DIR)$(APP_NAME)
+	$(CC) $(CC_FLAGS) $(OBJ_DIR)* -o $(BIN_DIR)$(APP_NAME)
 
 $(OBJ_DIR)%.o: $(SRC_DIR)%.c
-	$(CC) -I$(INC_DIR) -c $< -o $@
+	$(CC) $(CC_FLAGS) -I$(INC_DIR) -c $< -o $@
 
 $(OBJ_DIR):
 	mkdir -p $(OBJ_DIR)
