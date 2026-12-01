@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <stdio.h>
 
 
 // --- MINEFIELD ---
@@ -12,7 +13,7 @@ GameResponse _toggleFlag(MineField*);
 GameResponse _explore(MineField*);
 
 bool _coordinateInBounds(const MineField*, const Coordinate);
-uint8_t _countSurroundingMines(const MineField*, const uint8_t);
+uint8_t _countSurroundingMines(const MineField*, const Coordinate);
 
 uint8_t _countUsedFlags(const MineField*);
 GameResponse _checkForWin(const MineField*);
@@ -36,6 +37,7 @@ MineField* createMineField(const uint8_t width, const uint8_t height, const floa
 
     newMineField->fieldData = malloc(sizeof(*newMineField->fieldData) * area);
 
+
     for (int i = 0; i < area; ++i) {
         MineSquare currentSquare = (MineSquare) {
             .hasMine=((float) rand() / (float) RAND_MAX) < mineDensity,
@@ -52,7 +54,7 @@ MineField* createMineField(const uint8_t width, const uint8_t height, const floa
     }
 
     for (int i = 0; i < area; ++i) {
-        newMineField->fieldData[i].minesSurroundingCount = _countSurroundingMines(newMineField, i);
+        newMineField->fieldData[i].minesSurroundingCount = _countSurroundingMines(newMineField, indexToCoordinate(newMineField, i));
     }
 
     return newMineField;
@@ -71,7 +73,7 @@ GameResponse performAction(MineField* minefield, UserInput input) {
     
     switch (input) {
         case UP:
-            if (current.row < 0) {
+            if (current.row == 0) {
                 minefield->selectedSquare = (Coordinate) {.row=minefield->height - 1, .col=current.col};
                 break;
             }
@@ -80,7 +82,7 @@ GameResponse performAction(MineField* minefield, UserInput input) {
             break;
 
         case DOWN:
-            if (current.row >= minefield->height) {
+            if (current.row == minefield->height - 1) {
                 minefield->selectedSquare = (Coordinate) {.row=0, .col=current.col};
                 break;
             }
@@ -89,7 +91,7 @@ GameResponse performAction(MineField* minefield, UserInput input) {
             break;
 
         case LEFT:
-            if (current.col < 0) {
+            if (current.col == 0) {
                 minefield->selectedSquare = (Coordinate) {.row=current.row, .col=minefield->width - 1};
                 break;
             }
@@ -98,7 +100,7 @@ GameResponse performAction(MineField* minefield, UserInput input) {
             break;
 
         case RIGHT:
-            if (current.row >= minefield->width) {
+            if (current.col == minefield->width - 1) {
                 minefield->selectedSquare = (Coordinate) {.row=current.row, .col=0};
                 break;
             }
@@ -108,11 +110,9 @@ GameResponse performAction(MineField* minefield, UserInput input) {
 
         case TOGGLE_FLAG:
             return _toggleFlag(minefield);
-            break;
 
         case EXPLORE:
             return _explore(minefield);
-            break;
 
         case QUIT:
             return (GameResponse) {
@@ -120,8 +120,6 @@ GameResponse performAction(MineField* minefield, UserInput input) {
                 .gameWon=false,
                 .moveSuccess=false,
             };
-
-            break;
     }
 
     return (GameResponse) {
@@ -134,7 +132,7 @@ GameResponse performAction(MineField* minefield, UserInput input) {
 
 GameResponse _explore(MineField* minefield) {
     const Coordinate coordinate = minefield->selectedSquare;
-    const uint8_t index = coordinateToIndex(minefield, coordinate);
+    const uint32_t index = coordinateToIndex(minefield, coordinate);
 
     const GameResponse moveFailure = (GameResponse) {
         .gameOver=false,
@@ -186,7 +184,7 @@ GameResponse _explore(MineField* minefield) {
 
 GameResponse _toggleFlag(MineField* minefield) {
     const Coordinate coordinate = minefield->selectedSquare;
-    const uint8_t index = coordinateToIndex(minefield, coordinate);
+    const uint32_t index = coordinateToIndex(minefield, coordinate);
 
     minefield->fieldData[index].markedWithFlag = !minefield->fieldData[index].markedWithFlag;
 
@@ -200,9 +198,7 @@ bool _coordinateInBounds(const MineField* minefield, const Coordinate coordinate
 }
 
 
-uint8_t _countSurroundingMines(const MineField* minefield, const uint8_t index) {
-    Coordinate currentCoordinate = indexToCoordinate(minefield, index);
-
+uint8_t _countSurroundingMines(const MineField* minefield, const Coordinate coordinate) {
     const int directions[3] = {-1, 0, 1};
 
     uint8_t totalMines = 0;
@@ -212,8 +208,8 @@ uint8_t _countSurroundingMines(const MineField* minefield, const uint8_t index) 
             const int rowOffset = directions[rowNumber];
             const int colOffset = directions[colNumber];
 
-            const int newRow = currentCoordinate.row + rowOffset;
-            const int newCol = currentCoordinate.col + colOffset;
+            const int newRow = coordinate.row + rowOffset;
+            const int newCol = coordinate.col + colOffset;
 
             Coordinate newCoordinate = (Coordinate) {
                 .row=newRow,
@@ -248,7 +244,7 @@ GameResponse _checkForWin(const MineField* minefield) {
     for (int i = 0; i < minefield->width * minefield->height; ++i) {
         const MineSquare currentSquare = minefield->fieldData[i];
 
-        if (!currentSquare.hasBeenExplored || currentSquare.hasMine != currentSquare.markedWithFlag) {
+        if ((!currentSquare.hasBeenExplored && !currentSquare.hasMine) || (currentSquare.hasMine != currentSquare.markedWithFlag)) {
             return inertResponse;
         }
     }
@@ -258,8 +254,11 @@ GameResponse _checkForWin(const MineField* minefield) {
 
 
 void _exploreSurroundingSquares(const MineField* minefield, const Coordinate coordinate) {
-    const uint8_t currentIndex = coordinateToIndex(minefield, coordinate);
+    if (!_coordinateInBounds(minefield, coordinate)) {
+        return;
+    }
 
+    const uint32_t currentIndex = coordinateToIndex(minefield, coordinate);
     const MineSquare currentSquare = minefield->fieldData[currentIndex];
 
     const int directions[8][2] = {
@@ -285,7 +284,7 @@ void _exploreSurroundingSquares(const MineField* minefield, const Coordinate coo
             continue;
         }
 
-        const uint8_t index = coordinateToIndex(minefield, newCoordinate);
+        const uint32_t index = coordinateToIndex(minefield, newCoordinate);
 
         const MineSquare square = minefield->fieldData[index];
 

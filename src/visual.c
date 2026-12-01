@@ -14,6 +14,7 @@ void _disableRawInput(void);
 void _setBackgroundColor(const uint8_t, const uint8_t, const uint8_t);
 void _setForegroundColor(const uint8_t, const uint8_t, const uint8_t);
 void _clearFormatting(void);
+void _resetCursorPosition(void);
 
 void _renderRow(const MineField*, const int);
 void _renderCell(const MineField*, const int, const int);
@@ -37,13 +38,12 @@ void teardownRendering(void) {
 
 
 void renderFrame(const MineField* minefield) {
-    printf("\x1b[H");
+    _resetCursorPosition();
 
     for (int row = 0; row < minefield->height; ++row) {
         _renderRow(minefield, row);
+        _clearFormatting();
     }
-
-    _clearFormatting();
 }
 
 
@@ -157,6 +157,11 @@ void _setForegroundColor(const uint8_t r, const uint8_t g, const uint8_t b) {
 
 void _clearFormatting(void) {
     printf("\033[0m");
+}
+
+
+void _resetCursorPosition(void) {
+    printf("\x1b[H");
 }
 
 

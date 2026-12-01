@@ -2,7 +2,7 @@
 
 
 uint32_t coordinateToIndex(const MineField* minefield, const Coordinate coordinate) {
-    return coordinate.row * minefield->width + coordinate.col;
+    return (uint32_t) coordinate.row * (uint32_t) minefield->width + (uint32_t) coordinate.col;
 }
 
 
