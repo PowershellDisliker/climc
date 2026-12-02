@@ -8,14 +8,32 @@
 // --- MINEFIELD ---
 // Helpers
 void _placeMines(const MineField*, uint32_t);
+void _countSurroundingMines(const MineField*);
 
 GameResponse _toggleFlag(MineField*);
 GameResponse _explore(MineField*);
 
-uint8_t _countUsedFlags(const MineField*);
 GameResponse _checkForWin(const MineField*);
 
 void _exploreSurroundingSquares(const MineField*, const Coordinate);
+
+/*
+Bit
+ 0 <- Explored
+ 1 <- Has Mine
+ 2 <- Has Flag
+ 3 <- Surrounding Mine Count (Bit 0)
+ 4 <- Surrounding Mine Count (Bit 1)
+ 5 <- Surrounding Mine Count (Bit 2)
+ 6 <- Surrounding Mine Count (Bit 3)
+ 7 <- Unused
+*/
+
+void __setExplored(uint8_t*);
+void __setMine(uint8_t*);
+void __toggleFlag(uint8_t*);
+
+void __setSurroundingMines(uint8_t*, uint8_t);
 
 
 // Memory
@@ -28,24 +46,21 @@ MineField* createMineField(const uint8_t width, const uint8_t height, const floa
 
     newMineField->width = width;
     newMineField->height = height;
-    newMineField->selectedSquare = (Coordinate) {.row=0, .col=0};
+    newMineField->selectedSquare = (Coordinate) {.row=height >> 1, .col=width >> 1};
     newMineField->mineDensity = mineDensity;
     newMineField->totalMines = (uint32_t) (area * mineDensity);
 
-    newMineField->fieldStates = malloc(sizeof(*newMineField->fieldStates) * area);
-
-    for (int i = 0; i < area; ++i) {
-        newMineField->fieldStates[i] = UNEXPLORED;
-    }
+    newMineField->cellData = calloc(area, sizeof(*newMineField->cellData));
 
     _placeMines(newMineField, newMineField->totalMines);
+    _countSurroundingMines(newMineField);
 
     return newMineField;
 }
 
 
 void destroyMinefield(MineField* field) {
-    free(field->fieldStates);
+    free(field->cellData);
     free(field);
 }
 
@@ -145,19 +160,19 @@ GameResponse _explore(MineField* minefield) {
         return moveFailure;
     }
     
-    const MineSquareState squareState = minefield->fieldStates[index];
+    uint8_t* currentSquareAddress = &minefield->cellData[index];
     
-    if (squareState == EXPLORED || squareState == HAS_MINE_MARKED || squareState == NO_MINE_MARKED) {
+    if (__hasBeenExplored(currentSquareAddress) || __hasFlag(currentSquareAddress)) {
         return moveFailure;
     }
     
-    if (squareState == HAS_MINE) {
+    if (__hasMine(currentSquareAddress)) {
         return hitMine;
     }
     
-    minefield->fieldStates[index] = EXPLORED;
+    __setExplored(currentSquareAddress);
     
-    if (countSurroundingMines(minefield, coordinate) == 0) {
+    if (__getSurroundingMines(currentSquareAddress) == 0) {
         _exploreSurroundingSquares(minefield, coordinate);
     }
     
@@ -166,18 +181,16 @@ GameResponse _explore(MineField* minefield) {
 
 // Helpers
 void _placeMines(const MineField* minefield, uint32_t mineCount) {
+    const uint32_t area = minefield->width * minefield->height;
+
     for (uint32_t i = 0; i < mineCount; ++i) {
-        MineSquareState state = HAS_MINE;
-        uint16_t row, col;
+        uint32_t index = ((float) rand() / (float) RAND_MAX) * area;
 
-        while (state == HAS_MINE) {
-            row = ((float) rand() / (float) RAND_MAX) * minefield->height;
-            col = ((float) rand() / (float) RAND_MAX) * minefield->width;
-
-            state = minefield->fieldStates[coordinateToIndex(minefield, (Coordinate) {.row=row, .col=col})];
+        while (__hasMine(&minefield->cellData[index])) {
+            index = ((float) rand() / (float) RAND_MAX) * area;
         }
 
-        minefield->fieldStates[coordinateToIndex(minefield, (Coordinate) {.row=row, .col=col})] = HAS_MINE;
+        __setMine(&minefield->cellData[index]);
     }
 }
 
@@ -185,29 +198,12 @@ void _placeMines(const MineField* minefield, uint32_t mineCount) {
 GameResponse _toggleFlag(MineField* minefield) {
     const Coordinate coordinate = minefield->selectedSquare;
     const uint32_t index = coordinateToIndex(minefield, coordinate);
-    const MineSquareState squareState = minefield->fieldStates[index];
-    
-    switch (squareState) {
-        case UNEXPLORED:
-        minefield->fieldStates[index] = NO_MINE_MARKED;
-            break;
+    uint8_t* state = &minefield->cellData[index];
 
-        case HAS_MINE:
-            minefield->fieldStates[index] = HAS_MINE_MARKED;
-            break;
-    
-        case NO_MINE_MARKED:
-            minefield->fieldStates[index] = UNEXPLORED;
-            break;
-
-        case HAS_MINE_MARKED:
-            minefield->fieldStates[index] = HAS_MINE;
-            break;
-
-        default:
-            break;
+    if (!__hasBeenExplored(state)) {
+        __toggleFlag(state);
     }
-
+    
     return _checkForWin(minefield);
 }
 
@@ -227,9 +223,9 @@ GameResponse _checkForWin(const MineField* minefield) {
     };
     
     for (int i = 0; i < minefield->width * minefield->height; ++i) {
-        const MineSquareState squareState = minefield->fieldStates[i];
+        const uint8_t* state = &minefield->cellData[i];
 
-        if (squareState == UNEXPLORED || squareState == HAS_MINE || squareState == NO_MINE_MARKED) {
+        if ((!__hasMine(state) && !__hasBeenExplored(state)) || (__hasMine(state) && !__hasFlag(state))) {
             return inertResponse;
         }
     }
@@ -268,16 +264,74 @@ void _exploreSurroundingSquares(const MineField* minefield, const Coordinate coo
 
         const uint32_t index = coordinateToIndex(minefield, newCoordinate);
 
-        const MineSquareState squareState = minefield->fieldStates[index];
+        uint8_t* state = &minefield->cellData[index];
 
-        if (squareState == EXPLORED) {
+        if (__hasBeenExplored(state)) {
             continue;
         }
         
-        minefield->fieldStates[index] = EXPLORED;
+        __setExplored(state);
 
-        if (countSurroundingMines(minefield, newCoordinate) == 0) {
+        if (__getSurroundingMines(state) == 0) {
             _exploreSurroundingSquares(minefield, newCoordinate);
         }
     }
+}
+
+
+void _countSurroundingMines(const MineField* minefield) {
+    const int directions[3] = {-1, 0, 1};
+
+    for (uint32_t index = 0; index < minefield->height * minefield->width; ++index) {
+        uint8_t totalMines = 0;
+
+        for (uint8_t rowNumber = 0; rowNumber < 3; ++rowNumber) {
+            for (uint8_t colNumber = 0; colNumber < 3; ++colNumber) {
+                const int rowOffset = directions[rowNumber];
+                const int colOffset = directions[colNumber];
+
+                Coordinate coordinate = indexToCoordinate(minefield, index);
+    
+                const int newRow = coordinate.row + rowOffset;
+                const int newCol = coordinate.col + colOffset;
+    
+                Coordinate newCoordinate = (Coordinate) {
+                    .row=newRow,
+                    .col=newCol,
+                };
+    
+                if (coordinateInBounds(minefield, newCoordinate)) {
+                    uint8_t* state = &minefield->cellData[coordinateToIndex(minefield, newCoordinate)];
+    
+                    if (__hasMine(state)) {
+                        totalMines++;
+                    }
+                }
+            }
+        }
+
+        __setSurroundingMines(&minefield->cellData[index], totalMines);
+    }
+}
+
+
+void __setExplored(uint8_t* square) {
+    *square |= 0x01;
+}
+
+
+void __setMine(uint8_t* square) {
+    *square |= 0x02;
+}
+
+
+void __toggleFlag(uint8_t* square) {
+    *square ^= 0x04;
+}
+
+
+void __setSurroundingMines(uint8_t* square, uint8_t mineCount) {
+    mineCount = ((mineCount & 0x0F) << 3) & 0x78;
+    *square &= ~0x78;
+    *square |= mineCount;
 }

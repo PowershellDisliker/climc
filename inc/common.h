@@ -17,15 +17,6 @@ typedef enum UserInput {
 } UserInput;
 
 
-typedef enum MineSquareState {
-    UNEXPLORED,
-    EXPLORED,
-    HAS_MINE_MARKED,
-    NO_MINE_MARKED,
-    HAS_MINE,
-} MineSquareState;
-
-
 typedef struct Coordinate {
     uint8_t row;
     uint8_t col;
@@ -33,7 +24,7 @@ typedef struct Coordinate {
 
 
 typedef struct MineField {
-    MineSquareState* fieldStates;
+    uint8_t* cellData;
     float mineDensity;
     uint16_t totalMines;
     uint8_t width;
@@ -44,5 +35,9 @@ typedef struct MineField {
 
 uint32_t coordinateToIndex(const MineField*, const Coordinate);
 Coordinate indexToCoordinate(const MineField*, const uint32_t);
-uint8_t countSurroundingMines(const MineField*, const Coordinate);
 bool coordinateInBounds(const MineField*, const Coordinate);
+
+bool __hasBeenExplored(const uint8_t*);
+bool __hasMine(const uint8_t*);
+bool __hasFlag(const uint8_t*);
+uint8_t __getSurroundingMines(const uint8_t*);

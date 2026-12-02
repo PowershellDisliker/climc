@@ -126,9 +126,9 @@ void _renderRow(const MineField* minefield, const int row) {
 
 
 void _renderCell(const MineField* minefield, const Coordinate coordinate) {
-    const MineSquareState squareState = minefield->fieldStates[coordinateToIndex(minefield, coordinate)];
+    const uint8_t* state = &minefield->cellData[coordinateToIndex(minefield, coordinate)];
 
-    if (squareState != EXPLORED) {
+    if (!__hasBeenExplored(state)) {
         const int colorIndex = (coordinate.row + coordinate.col) % 2;
         
         if (colorIndex == 0) {
@@ -173,16 +173,16 @@ void _resetCursorPosition(void) {
 
 
 void __printCell(const MineField* minefield, const Coordinate coordinate) {
-    const MineSquareState squareState = minefield->fieldStates[coordinateToIndex(minefield, coordinate)];
+    const uint8_t* state = &minefield->cellData[coordinateToIndex(minefield, coordinate)];
 
-    if (squareState == NO_MINE_MARKED || squareState == HAS_MINE_MARKED) {
+    if (__hasFlag(state)) {
         _setForegroundColor(0, 255, 0);
         printf(" F ");
 
         return;
     }
 
-    if (squareState == UNEXPLORED || squareState == HAS_MINE) {
+    if (!__hasBeenExplored(state)) {
         _setForegroundColor(0, 0, 0);
         printf("   ");
 
@@ -190,5 +190,5 @@ void __printCell(const MineField* minefield, const Coordinate coordinate) {
     }
 
     _setForegroundColor(10, 10, 10);
-    printf(" %hhu ", countSurroundingMines(minefield, coordinate));
+    printf(" %hhu ", __getSurroundingMines(state));
 }
