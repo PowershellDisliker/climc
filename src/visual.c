@@ -1,3 +1,4 @@
+#include <bits/types/struct_FILE.h>
 #include <common.h>
 #include <visual.h>
 
@@ -182,7 +183,7 @@ void __printCell(const MineField* minefield, const Coordinate coordinate) {
         return;
     }
 
-    if (!__hasBeenExplored(state)) {
+    if (!__hasBeenExplored(state) || (__hasBeenExplored(state) && __getSurroundingMines(state) == 0)) {
         _setForegroundColor(0, 0, 0);
         printf("   ");
 
