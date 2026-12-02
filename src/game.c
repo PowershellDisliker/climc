@@ -7,6 +7,8 @@
 
 // --- MINEFIELD ---
 // Helpers
+void _placeMines(const MineField*, uint32_t);
+
 GameResponse _toggleFlag(MineField*);
 GameResponse _explore(MineField*);
 
@@ -28,21 +30,15 @@ MineField* createMineField(const uint8_t width, const uint8_t height, const floa
     newMineField->height = height;
     newMineField->selectedSquare = (Coordinate) {.row=0, .col=0};
     newMineField->mineDensity = mineDensity;
-    newMineField->totalMines = 0;
+    newMineField->totalMines = (uint32_t) (area * mineDensity);
 
     newMineField->fieldStates = malloc(sizeof(*newMineField->fieldStates) * area);
 
-
     for (int i = 0; i < area; ++i) {
-        MineSquareState newState = UNEXPLORED;
-
-        if (((float) rand() / (float) RAND_MAX) < mineDensity) {
-            newState = HAS_MINE;
-            newMineField->totalMines++;
-        }
-
-        newMineField->fieldStates[i] = newState;
+        newMineField->fieldStates[i] = UNEXPLORED;
     }
+
+    _placeMines(newMineField, newMineField->totalMines);
 
     return newMineField;
 }
@@ -60,55 +56,55 @@ GameResponse performAction(MineField* minefield, UserInput input) {
     
     switch (input) {
         case UP:
-            if (current.row == 0) {
-                minefield->selectedSquare = (Coordinate) {.row=minefield->height - 1, .col=current.col};
-                break;
-            }
-
-            minefield->selectedSquare = (Coordinate) {.row=current.row - 1, .col=current.col};
+        if (current.row == 0) {
+            minefield->selectedSquare = (Coordinate) {.row=minefield->height - 1, .col=current.col};
             break;
-
+        }
+        
+        minefield->selectedSquare = (Coordinate) {.row=current.row - 1, .col=current.col};
+        break;
+        
         case DOWN:
-            if (current.row == minefield->height - 1) {
-                minefield->selectedSquare = (Coordinate) {.row=0, .col=current.col};
-                break;
-            }
-
-            minefield->selectedSquare = (Coordinate) {.row=current.row + 1, .col=current.col};
+        if (current.row == minefield->height - 1) {
+            minefield->selectedSquare = (Coordinate) {.row=0, .col=current.col};
             break;
-
+        }
+        
+        minefield->selectedSquare = (Coordinate) {.row=current.row + 1, .col=current.col};
+        break;
+        
         case LEFT:
-            if (current.col == 0) {
-                minefield->selectedSquare = (Coordinate) {.row=current.row, .col=minefield->width - 1};
-                break;
-            }
-
-            minefield->selectedSquare = (Coordinate) {.row=current.row, .col=current.col - 1};
+        if (current.col == 0) {
+            minefield->selectedSquare = (Coordinate) {.row=current.row, .col=minefield->width - 1};
             break;
-
+        }
+        
+        minefield->selectedSquare = (Coordinate) {.row=current.row, .col=current.col - 1};
+        break;
+        
         case RIGHT:
-            if (current.col == minefield->width - 1) {
-                minefield->selectedSquare = (Coordinate) {.row=current.row, .col=0};
-                break;
-            }
-
-            minefield->selectedSquare = (Coordinate) {.row=current.row, .col=current.col + 1};
+        if (current.col == minefield->width - 1) {
+            minefield->selectedSquare = (Coordinate) {.row=current.row, .col=0};
             break;
-
+        }
+        
+        minefield->selectedSquare = (Coordinate) {.row=current.row, .col=current.col + 1};
+        break;
+        
         case TOGGLE_FLAG:
-            return _toggleFlag(minefield);
-
+        return _toggleFlag(minefield);
+        
         case EXPLORE:
-            return _explore(minefield);
-
+        return _explore(minefield);
+        
         case QUIT:
-            return (GameResponse) {
-                .gameOver=true,
-                .gameWon=false,
-                .moveSuccess=false,
-            };
+        return (GameResponse) {
+            .gameOver=true,
+            .gameWon=false,
+            .moveSuccess=false,
+        };
     }
-
+    
     return (GameResponse) {
         .gameOver=false,
         .gameWon=false,
@@ -120,52 +116,69 @@ GameResponse performAction(MineField* minefield, UserInput input) {
 GameResponse _explore(MineField* minefield) {
     const Coordinate coordinate = minefield->selectedSquare;
     const uint32_t index = coordinateToIndex(minefield, coordinate);
-
+    
     const GameResponse moveFailure = (GameResponse) {
         .gameOver=false,
         .gameWon=false,
         .moveSuccess=false,
     };
-
+    
     const GameResponse moveSuccess = (GameResponse) {
         .gameOver=false,
         .gameWon=false,
         .moveSuccess=true,
     };
-
+    
     const GameResponse hitMine = (GameResponse) {
         .gameOver=true,
         .gameWon=false,
         .moveSuccess=true,
     };
-
+    
     const GameResponse clearedField = (GameResponse) {
         .gameOver=true,
         .gameWon=true,
         .moveSuccess=true,
     };
-
+    
     if (!coordinateInBounds(minefield, coordinate)) {
         return moveFailure;
     }
-
+    
     const MineSquareState squareState = minefield->fieldStates[index];
-
-    if (squareState == EXPLORED) {
+    
+    if (squareState == EXPLORED || squareState == HAS_MINE_MARKED || squareState == NO_MINE_MARKED) {
         return moveFailure;
     }
     
     if (squareState == HAS_MINE) {
         return hitMine;
     }
-
+    
     minefield->fieldStates[index] = EXPLORED;
-
+    
     if (countSurroundingMines(minefield, coordinate) == 0) {
         _exploreSurroundingSquares(minefield, coordinate);
     }
-
+    
     return _checkForWin(minefield);
+}
+
+// Helpers
+void _placeMines(const MineField* minefield, uint32_t mineCount) {
+    for (uint32_t i = 0; i < mineCount; ++i) {
+        MineSquareState state = HAS_MINE;
+        uint16_t row, col;
+
+        while (state == HAS_MINE) {
+            row = ((float) rand() / (float) RAND_MAX) * minefield->height;
+            col = ((float) rand() / (float) RAND_MAX) * minefield->width;
+
+            state = minefield->fieldStates[coordinateToIndex(minefield, (Coordinate) {.row=row, .col=col})];
+        }
+
+        minefield->fieldStates[coordinateToIndex(minefield, (Coordinate) {.row=row, .col=col})] = HAS_MINE;
+    }
 }
 
 
@@ -173,10 +186,10 @@ GameResponse _toggleFlag(MineField* minefield) {
     const Coordinate coordinate = minefield->selectedSquare;
     const uint32_t index = coordinateToIndex(minefield, coordinate);
     const MineSquareState squareState = minefield->fieldStates[index];
-
+    
     switch (squareState) {
         case UNEXPLORED:
-            minefield->fieldStates[index] = NO_MINE_MARKED;
+        minefield->fieldStates[index] = NO_MINE_MARKED;
             break;
 
         case HAS_MINE:
